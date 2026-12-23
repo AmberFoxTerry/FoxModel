@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Cube Spawner</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load TransformControls for 3D Gizmos -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #111827;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* Hide number input spinners for cleaner inspector layout */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-gray-900 text-gray-100 select-none">
+
+    <!-- Top Navigation Bar -->
+    <header class="relative z-30 flex flex-wrap items-center gap-2 px-3 py-2 bg-gray-800 border-b border-gray-700 shadow-md">
+        <!-- New Button -->
+        <button id="new-btn" class="px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 active:scale-95 text-sm font-medium border border-gray-600 transition">
+            New
+        </button>
+
+        <!-- Add Dropdown -->
+        <div class="relative">
+            <button id="add-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-95 text-sm font-medium border border-blue-500/60 transition">
+                <span>Add</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                </svg>
+            </button>
+            <div id="add-menu" class="hidden absolute left-0 mt-1.5 w-36 rounded-xl bg-gray-800 border border-gray-700 shadow-xl py-1 overflow-hidden">
+                <button data-shape="cube" class="add-shape-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">Cube</button>
+                <button data-shape="sphere" class="add-shape-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">Sphere</button>
+                <button data-shape="triangle" class="add-shape-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">Triangle</button>
+                <button data-shape="cylinder" class="add-shape-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">Cylinder</button>
+            </div>
+        </div>
+
+        <!-- Tool Dropdown -->
+        <div class="relative">
+            <button id="tool-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 active:scale-95 text-sm font-medium border border-gray-600 transition">
+                <span id="tool-label">Tool: NaN</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                </svg>
+            </button>
+            <div id="tool-menu" class="hidden absolute left-0 mt-1.5 w-44 rounded-xl bg-gray-800 border border-gray-700 shadow-xl py-1 overflow-hidden">
+                <button data-tool="nan" class="tool-option-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">NaN</button>
+                <button data-tool="selection" class="tool-option-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">Selection</button>
+                <button data-tool="multi" class="tool-option-btn w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition">Multi selection</button>
+            </div>
+        </div>
+
+        <!-- Gizmo Mode Buttons -->
+        <div class="flex items-center rounded-lg bg-gray-900/60 border border-gray-700 p-0.5">
+            <button data-gizmo="none" class="gizmo-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-gray-700 text-white transition" title="Hide Gizmo">Off</button>
+            <button data-gizmo="translate" class="gizmo-btn px-2.5 py-1.5 rounded-md text-xs font-medium text-gray-300 hover:text-white transition" title="Move (0.1 snap)">Move</button>
+            <button data-gizmo="rotate" class="gizmo-btn px-2.5 py-1.5 rounded-md text-xs font-medium text-gray-300 hover:text-white transition" title="Rotate (5° snap)">Rotate</button>
+            <button data-gizmo="scale" class="gizmo-btn px-2.5 py-1.5 rounded-md text-xs font-medium text-gray-300 hover:text-white transition" title="Scale (0.1 snap)">Scale</button>
+        </div>
+
+        <!-- Copy/Paste & Delete -->
+        <button id="copy-paste-btn" disabled class="px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium border border-gray-600 transition">
+            Copy/Paste
+        </button>
+        <button id="delete-btn" disabled class="px-3 py-2 rounded-lg bg-red-600/80 hover:bg-red-500 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium border border-red-500/60 transition">
+            Delete
+        </button>
+        <button id="export-btn" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-sm font-medium border border-emerald-500/60 transition">
+            Export
+        </button>
+        <button id="import-btn" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-sm font-medium border border-indigo-500/60 transition">
+            Import
+        </button>
+        <input id="import-file" type="file" accept=".bin,application/octet-stream" class="hidden">
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 w-full flex overflow-hidden">
+        <!-- Left Object Tree Panel -->
+        <aside class="w-40 sm:w-48 bg-gray-800/95 border-r border-gray-700 flex flex-col overflow-hidden">
+            <div class="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-400 border-b border-gray-700">
+                Scene Tree
+            </div>
+            <div class="flex-1 overflow-y-auto p-2 text-sm">
+                <div class="font-semibold text-gray-200 px-1 py-1">Main</div>
+                <div id="object-tree" class="flex flex-col gap-0.5 pl-1 mt-0.5">
+                    <!-- Tree items injected here -->
+                </div>
+            </div>
+        </aside>
+
+        <!-- 3D Viewport -->
+        <div id="viewport" class="relative flex-1 h-full overflow-hidden bg-gray-900">
+            <canvas id="scene-canvas"></canvas>
+        </div>
+
+        <!-- Right Inspector Panel -->
+        <aside class="w-48 sm:w-56 bg-gray-800/95 border-l border-gray-700 p-3 flex flex-col gap-4 overflow-y-auto">
+            <!-- Name -->
+            <div class="flex flex-col gap-1">
+                <label for="obj-name" class="text-xs font-semibold uppercase tracking-wider text-gray-400">Name</label>
+                <input id="obj-name" type="text" disabled placeholder="No selection"
+                    class="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-gray-100 focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+            </div>
+
+            <!-- Position -->
+            <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Position</span>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-red-400">X</span>
+                    <input id="pos-x" type="number" step="0.1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-green-400">Y</span>
+                    <input id="pos-y" type="number" step="0.1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-blue-400">Z</span>
+                    <input id="pos-z" type="number" step="0.1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+            </div>
+
+            <!-- Rotation -->
+            <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Rotation</span>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-red-400">X</span>
+                    <input id="rot-x" type="number" step="1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-green-400">Y</span>
+                    <input id="rot-y" type="number" step="1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-blue-400">Z</span>
+                    <input id="rot-z" type="number" step="1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+            </div>
+
+            <!-- Scale -->
+            <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Scale</span>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-red-400">X</span>
+                    <input id="scale-x" type="number" step="0.1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-green-400">Y</span>
+                    <input id="scale-y" type="number" step="0.1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+                <label class="flex items-center gap-2 text-xs">
+                    <span class="w-4 font-bold text-blue-400">Z</span>
+                    <input id="scale-z" type="number" step="0.1" disabled class="inspector-input flex-1 min-w-0 px-2 py-1 rounded-md bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-yellow-400 disabled:opacity-40">
+                </label>
+            </div>
+
+            <!-- Color -->
+            <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Color</span>
+                <input id="obj-color" type="color" value="#9ca3af" disabled
+                    class="w-full h-9 rounded-lg bg-gray-900 border border-gray-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        // Core Three.js state
+        let scene, camera, renderer, viewportEl, canvasEl;
+        let transformControls;
+        let gizmoMode = 'none'; // 'none' | 'translate' | 'rotate' | 'scale'
+        let isGizmoDragging = false;
+        const spawnedMeshes = [];
+        let selectedMeshes = [];
+        let selectionOutlines = [];
+        let currentTool = 'nan'; // 'nan' | 'selection' | 'multi'
+
+        // Orbit camera spherical coordinates
+        let camTheta = Math.PI / 4;
+        let camPhi = Math.PI / 3;
+        let camRadius = 8;
+        const camTarget = new THREE.Vector3(0, 0, 0);
+
+        // Pointer interaction state
+        let isDragging = false;
+        let pointerMoved = false;
+        let prevX = 0;
+        let prevY = 0;
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+
+        // UI element references
+        let addBtn, addMenu, toolBtn, toolMenu, toolLabel, newBtn;
+        let copyPasteBtn, deleteBtn, exportBtn, importBtn, importFile, objectTree;
+        let objName, objColor;
+        let posX, posY, posZ, rotX, rotY, rotZ, scaleX, scaleY, scaleZ;
+        let inspectorInputs = [];
+
+        function initScene() {
+            viewportEl = document.getElementById('viewport');
+            canvasEl = document.getElementById('scene-canvas');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1f2937);
+
+            camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+            // Lighting so gray MeshStandardMaterial renders clearly as gray
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(6, 10, 8);
+            scene.add(dirLight);
+
+            // Unity / Godot style grid on y = 0
+            const grid = new THREE.GridHelper(20, 20, 0x6b7280, 0x374151);
+            grid.position.y = 0;
+            scene.add(grid);
+
+            // 3D Transform Gizmo with snapping
+            transformControls = new THREE.TransformControls(camera, renderer.domElement);
+            transformControls.setTranslationSnap(0.1);
+            transformControls.setScaleSnap(0.1);
+            transformControls.setRotationSnap(THREE.MathUtils.degToRad(5));
+            transformControls.addEventListener('dragging-changed', (event) => {
+                isGizmoDragging = event.value;
+                if (event.value) {
+                    isDragging = false;
+                }
+            });
+            transformControls.addEventListener('objectChange', () => {
+                if (selectedMeshes.length > 0) {
+                    syncInspector();
+                }
+            });
+            scene.add(transformControls);
+
+            resizeRenderer();
+            window.addEventListener('resize', resizeRenderer);
+        }
+
+        function resizeRenderer() {
+            if (!viewportEl || !renderer || !camera) return;
+            const w = viewportEl.clientWidth || 1;
+            const h = viewportEl.clientHeight || 1;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h, false);
+        }
+
+        function updateCameraPosition() {
+            const x = camTarget.x + camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+            const y = camTarget.y + camRadius * Math.cos(camPhi);
+            const z = camTarget.z + camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+            camera.position.set(x, y, z);
+            camera.lookAt(camTarget);
+        }
+
+        function createGeometry(type) {
+            // All geometries sized to fit a uniform 1 x 1 x 1 bounding box at scale (1, 1, 1)
+            switch (type) {
+                case 'sphere':
+                    return new THREE.SphereGeometry(0.5, 24, 16);
+                case 'triangle': {
+                    // Upright pyramid pointing up like ^ with a 1 x 1 square base and height 1
+                    const geo = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4);
+                    geo.rotateY(Math.PI / 4);
+                    return geo;
+                }
+                case 'cylinder':
+                    return new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
+                case 'cube':
+                default:
+                    return new THREE.BoxGeometry(1, 1, 1);
+            }
+        }
+
+        function addShape(type) {
+            const geometry = createGeometry(type);
+            const material = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.6, metalness: 0.1 });
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(0, 0, 0);
+            mesh.userData.type = type;
+            mesh.userData.name = type.charAt(0).toUpperCase() + type.slice(1);
+            scene.add(mesh);
+            spawnedMeshes.push(mesh);
+            renderObjectTree();
+        }
+
+        function resetScene() {
+            clearSelection();
+            while (spawnedMeshes.length > 0) {
+                const mesh = spawnedMeshes.pop();
+                scene.remove(mesh);
+                if (mesh.geometry) mesh.geometry.dispose();
+                if (mesh.material) mesh.material.dispose();
+            }
+            camTheta = Math.PI / 4;
+            camPhi = Math.PI / 3;
+            camRadius = 8;
+            updateCameraPosition();
+            closeAllMenus();
+            renderObjectTree();
+        }
+
+        function clearSelection() {
+            selectedMeshes = [];
+            rebuildOutlines();
+            updateGizmo();
+            syncInspector();
+            updateActionButtons();
+            renderObjectTree();
+        }
+
+        function rebuildOutlines() {
+            selectionOutlines.forEach((line) => {
+                if (line.parent) line.parent.remove(line);
+                if (line.geometry) line.geometry.dispose();
+                if (line.material) line.material.dispose();
+            });
+            selectionOutlines = [];
+
+            selectedMeshes.forEach((mesh) => {
+                const edges = new THREE.EdgesGeometry(mesh.geometry);
+                const line = new THREE.LineSegments(
+                    edges,
+                    new THREE.LineBasicMaterial({ color: 0xfacc15 })
+                );
+                line.scale.setScalar(1.005);
+                mesh.add(line);
+                selectionOutlines.push(line);
+            });
+        }
+
+        function toggleOrSelectMesh(mesh) {
+            if (!mesh) {
+                clearSelection();
+                return;
+            }
+            if (currentTool === 'multi') {
+                const idx = selectedMeshes.indexOf(mesh);
+                if (idx >= 0) {
+                    selectedMeshes.splice(idx, 1);
+                } else {
+                    selectedMeshes.push(mesh);
+                }
+            } else {
+                selectedMeshes = [mesh];
+            }
+            rebuildOutlines();
+            updateGizmo();
+            syncInspector();
+            updateActionButtons();
+            renderObjectTree();
+        }
+
+        function updateGizmo() {
+            if (!transformControls) return;
+            if (gizmoMode === 'none' || selectedMeshes.length === 0) {
+                transformControls.detach();
+            } else {
+                transformControls.setMode(gizmoMode);
+                transformControls.attach(selectedMeshes[0]);
+            }
+        }
+
+        function updateActionButtons() {
+            const hasSelection = selectedMeshes.length > 0;
+            copyPasteBtn.disabled = !hasSelection;
+            deleteBtn.disabled = !hasSelection;
+        }
+
+        function duplicateSelected() {
+            if (selectedMeshes.length === 0) return;
+            const clones = [];
+            selectedMeshes.forEach((src) => {
+                const geometry = src.geometry.clone();
+                const material = src.material.clone();
+                const clone = new THREE.Mesh(geometry, material);
+                clone.position.copy(src.position);
+                clone.rotation.copy(src.rotation);
+                clone.scale.copy(src.scale);
+                clone.userData.type = src.userData.type || 'cube';
+                clone.userData.name = src.userData.name || 'Object';
+                scene.add(clone);
+                spawnedMeshes.push(clone);
+                clones.push(clone);
+            });
+            selectedMeshes = clones;
+            rebuildOutlines();
+            updateGizmo();
+            syncInspector();
+            updateActionButtons();
+            renderObjectTree();
+        }
+
+        function deleteSelected() {
+            if (selectedMeshes.length === 0) return;
+            const toDelete = [...selectedMeshes];
+            clearSelection();
+            toDelete.forEach((mesh) => {
+                const idx = spawnedMeshes.indexOf(mesh);
+                if (idx >= 0) spawnedMeshes.splice(idx, 1);
+                scene.remove(mesh);
+                if (mesh.geometry) mesh.geometry.dispose();
+                if (mesh.material) mesh.material.dispose();
+            });
+            renderObjectTree();
+        }
+
+        function exportSceneBinary() {
+            const encoder = new TextEncoder();
+            const shapeToId = { cube: 0, sphere: 1, triangle: 2, cylinder: 3 };
+
+            // Header: 4 bytes magic ("3DSC") + 4 bytes uint32 object count
+            // Per object:
+            //   1 byte uint8 shape type
+            //   2 bytes uint16 name length
+            //   N bytes UTF-8 name
+            //   12 bytes float32 position (X, Y, Z)
+            //   12 bytes float32 rotation in degrees (X, Y, Z)
+            //   12 bytes float32 scale (X, Y, Z)
+            //   3 bytes uint8 color (R, G, B)
+            const encodedNames = spawnedMeshes.map((mesh) =>
+                encoder.encode(mesh.userData.name || 'Object')
+            );
+
+            let totalBytes = 8;
+            for (const nameBytes of encodedNames) {
+                totalBytes += 1 + 2 + nameBytes.length + 12 + 12 + 12 + 3;
+            }
+
+            const buffer = new ArrayBuffer(totalBytes);
+            const view = new DataView(buffer);
+            const bytes = new Uint8Array(buffer);
+            let offset = 0;
+
+            // Magic header "3DSC"
+            bytes[offset++] = 0x33;
+            bytes[offset++] = 0x44;
+            bytes[offset++] = 0x53;
+            bytes[offset++] = 0x43;
+
+            // Object count (little-endian uint32)
+            view.setUint32(offset, spawnedMeshes.length, true);
+            offset += 4;
+
+            spawnedMeshes.forEach((mesh, i) => {
+                const nameBytes = encodedNames[i];
+                const typeId = shapeToId[mesh.userData.type] ?? 0;
+
+                view.setUint8(offset, typeId);
+                offset += 1;
+
+                view.setUint16(offset, nameBytes.length, true);
+                offset += 2;
+                bytes.set(nameBytes, offset);
+                offset += nameBytes.length;
+
+                // Position XYZ (float32)
+                view.setFloat32(offset, mesh.position.x, true); offset += 4;
+                view.setFloat32(offset, mesh.position.y, true); offset += 4;
+                view.setFloat32(offset, mesh.position.z, true); offset += 4;
+
+                // Rotation XYZ in degrees (float32)
+                view.setFloat32(offset, THREE.MathUtils.radToDeg(mesh.rotation.x), true); offset += 4;
+                view.setFloat32(offset, THREE.MathUtils.radToDeg(mesh.rotation.y), true); offset += 4;
+                view.setFloat32(offset, THREE.MathUtils.radToDeg(mesh.rotation.z), true); offset += 4;
+
+                // Scale XYZ (float32)
+                view.setFloat32(offset, mesh.scale.x, true); offset += 4;
+                view.setFloat32(offset, mesh.scale.y, true); offset += 4;
+                view.setFloat32(offset, mesh.scale.z, true); offset += 4;
+
+                // Color RGB (uint8 0-255)
+                const c = mesh.material.color;
+                view.setUint8(offset++, Math.round(c.r * 255));
+                view.setUint8(offset++, Math.round(c.g * 255));
+                view.setUint8(offset++, Math.round(c.b * 255));
+            });
+
+            const blob = new Blob([buffer], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'scene.bin';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function importSceneBinary(file) {
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const buffer = reader.result;
+                    const view = new DataView(buffer);
+                    const bytes = new Uint8Array(buffer);
+                    const decoder = new TextDecoder();
+                    const idToShape = ['cube', 'sphere', 'triangle', 'cylinder'];
+
+                    if (buffer.byteLength < 8) return;
+                    // Verify magic header "3DSC"
+                    if (bytes[0] !== 0x33 || bytes[1] !== 0x44 || bytes[2] !== 0x53 || bytes[3] !== 0x43) {
+                        return;
+                    }
+
+                    let offset = 4;
+                    const count = view.getUint32(offset, true);
+                    offset += 4;
+
+                    resetScene();
+
+                    for (let i = 0; i < count; i++) {
+                        if (offset + 3 > buffer.byteLength) break;
+                        const typeId = view.getUint8(offset);
+                        offset += 1;
+                        const type = idToShape[typeId] || 'cube';
+
+                        const nameLen = view.getUint16(offset, true);
+                        offset += 2;
+                        if (offset + nameLen + 39 > buffer.byteLength) break;
+
+                        const name = decoder.decode(bytes.subarray(offset, offset + nameLen));
+                        offset += nameLen;
+
+                        const px = view.getFloat32(offset, true); offset += 4;
+                        const py = view.getFloat32(offset, true); offset += 4;
+                        const pz = view.getFloat32(offset, true); offset += 4;
+
+                        const rx = view.getFloat32(offset, true); offset += 4;
+                        const ry = view.getFloat32(offset, true); offset += 4;
+                        const rz = view.getFloat32(offset, true); offset += 4;
+
+                        const sx = view.getFloat32(offset, true); offset += 4;
+                        const sy = view.getFloat32(offset, true); offset += 4;
+                        const sz = view.getFloat32(offset, true); offset += 4;
+
+                        const r = view.getUint8(offset++);
+                        const g = view.getUint8(offset++);
+                        const b = view.getUint8(offset++);
+
+                        const geometry = createGeometry(type);
+                        const material = new THREE.MeshStandardMaterial({
+                            color: new THREE.Color(r / 255, g / 255, b / 255),
+                            roughness: 0.6,
+                            metalness: 0.1
+                        });
+                        const mesh = new THREE.Mesh(geometry, material);
+                        mesh.position.set(px, py, pz);
+                        mesh.rotation.set(
+                            THREE.MathUtils.degToRad(rx),
+                            THREE.MathUtils.degToRad(ry),
+                            THREE.MathUtils.degToRad(rz)
+                        );
+                        mesh.scale.set(sx, sy, sz);
+                        mesh.userData.type = type;
+                        mesh.userData.name = name || (type.charAt(0).toUpperCase() + type.slice(1));
+                        scene.add(mesh);
+                        spawnedMeshes.push(mesh);
+                    }
+
+                    renderObjectTree();
+                } catch (err) {
+                    console.error('Failed to import scene binary:', err);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function renderObjectTree() {
+            if (!objectTree) return;
+            objectTree.innerHTML = '';
+            spawnedMeshes.forEach((mesh) => {
+                const isSelected = selectedMeshes.includes(mesh);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = '- ' + (mesh.userData.name || 'Object');
+                btn.className = 'w-full text-left px-2 py-1 rounded-md truncate transition ' +
+                    (isSelected
+                        ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-500/40'
+                        : 'text-gray-300 hover:bg-gray-700/70 border border-transparent');
+                btn.addEventListener('click', () => {
+                    toggleOrSelectMesh(mesh);
+                });
+                objectTree.appendChild(btn);
+            });
+        }
+
+        function syncInspector() {
+            const hasSelection = selectedMeshes.length > 0;
+            inspectorInputs.forEach((el) => { el.disabled = !hasSelection; });
+            if (!hasSelection) {
+                objName.value = '';
+                posX.value = ''; posY.value = ''; posZ.value = '';
+                rotX.value = ''; rotY.value = ''; rotZ.value = '';
+                scaleX.value = ''; scaleY.value = ''; scaleZ.value = '';
+                objColor.value = '#9ca3af';
+                return;
+            }
+            const first = selectedMeshes[0];
+            objName.value = first.userData.name || '';
+            posX.value = Number(first.position.x.toFixed(2));
+            posY.value = Number(first.position.y.toFixed(2));
+            posZ.value = Number(first.position.z.toFixed(2));
+            rotX.value = Number(THREE.MathUtils.radToDeg(first.rotation.x).toFixed(1));
+            rotY.value = Number(THREE.MathUtils.radToDeg(first.rotation.y).toFixed(1));
+            rotZ.value = Number(THREE.MathUtils.radToDeg(first.rotation.z).toFixed(1));
+            scaleX.value = Number(first.scale.x.toFixed(2));
+            scaleY.value = Number(first.scale.y.toFixed(2));
+            scaleZ.value = Number(first.scale.z.toFixed(2));
+            objColor.value = '#' + first.material.color.getHexString();
+        }
+
+        function closeAllMenus() {
+            addMenu.classList.add('hidden');
+            toolMenu.classList.add('hidden');
+        }
+
+        function bindUI() {
+            addBtn = document.getElementById('add-btn');
+            addMenu = document.getElementById('add-menu');
+            toolBtn = document.getElementById('tool-btn');
+            toolMenu = document.getElementById('tool-menu');
+            toolLabel = document.getElementById('tool-label');
+            newBtn = document.getElementById('new-btn');
+            copyPasteBtn = document.getElementById('copy-paste-btn');
+            deleteBtn = document.getElementById('delete-btn');
+            exportBtn = document.getElementById('export-btn');
+            importBtn = document.getElementById('import-btn');
+            importFile = document.getElementById('import-file');
+            objectTree = document.getElementById('object-tree');
+
+            objName = document.getElementById('obj-name');
+            posX = document.getElementById('pos-x');
+            posY = document.getElementById('pos-y');
+            posZ = document.getElementById('pos-z');
+            rotX = document.getElementById('rot-x');
+            rotY = document.getElementById('rot-y');
+            rotZ = document.getElementById('rot-z');
+            scaleX = document.getElementById('scale-x');
+            scaleY = document.getElementById('scale-y');
+            scaleZ = document.getElementById('scale-z');
+            objColor = document.getElementById('obj-color');
+
+            inspectorInputs = [objName, posX, posY, posZ, rotX, rotY, rotZ, scaleX, scaleY, scaleZ, objColor];
+
+            newBtn.addEventListener('click', resetScene);
+            copyPasteBtn.addEventListener('click', duplicateSelected);
+            deleteBtn.addEventListener('click', deleteSelected);
+            exportBtn.addEventListener('click', exportSceneBinary);
+            importBtn.addEventListener('click', () => {
+                importFile.value = '';
+                importFile.click();
+            });
+            importFile.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (file) importSceneBinary(file);
+            });
+
+            addBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toolMenu.classList.add('hidden');
+                addMenu.classList.toggle('hidden');
+            });
+
+            document.querySelectorAll('.add-shape-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    addShape(btn.dataset.shape);
+                    closeAllMenus();
+                });
+            });
+
+            toolBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                addMenu.classList.add('hidden');
+                toolMenu.classList.toggle('hidden');
+            });
+
+            document.querySelectorAll('.tool-option-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    currentTool = btn.dataset.tool;
+                    const labelMap = {
+                        nan: 'Tool: NaN',
+                        selection: 'Tool: Selection',
+                        multi: 'Tool: Multi selection'
+                    };
+                    toolLabel.textContent = labelMap[currentTool] || 'Tool: NaN';
+                    if (currentTool === 'nan') {
+                        clearSelection();
+                    }
+                    closeAllMenus();
+                });
+            });
+
+            // Gizmo mode switcher buttons
+            const gizmoBtns = document.querySelectorAll('.gizmo-btn');
+            gizmoBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    gizmoMode = btn.dataset.gizmo;
+                    gizmoBtns.forEach((b) => {
+                        const active = b.dataset.gizmo === gizmoMode;
+                        b.classList.toggle('bg-gray-700', active);
+                        b.classList.toggle('text-white', active);
+                        b.classList.toggle('text-gray-300', !active);
+                    });
+                    updateGizmo();
+                });
+            });
+
+            document.addEventListener('click', closeAllMenus);
+
+            // Partial property editing: each input updates ONLY its own field on all selected objects
+            objName.addEventListener('input', () => {
+                selectedMeshes.forEach((m) => { m.userData.name = objName.value; });
+                renderObjectTree();
+            });
+
+            const bindNumberInput = (el, setter) => {
+                el.addEventListener('input', () => {
+                    const val = parseFloat(el.value);
+                    if (Number.isNaN(val)) return;
+                    selectedMeshes.forEach((m) => setter(m, val));
+                });
+            };
+
+            bindNumberInput(posX, (m, v) => { m.position.x = v; });
+            bindNumberInput(posY, (m, v) => { m.position.y = v; });
+            bindNumberInput(posZ, (m, v) => { m.position.z = v; });
+            bindNumberInput(rotX, (m, v) => { m.rotation.x = THREE.MathUtils.degToRad(v); });
+            bindNumberInput(rotY, (m, v) => { m.rotation.y = THREE.MathUtils.degToRad(v); });
+            bindNumberInput(rotZ, (m, v) => { m.rotation.z = THREE.MathUtils.degToRad(v); });
+            bindNumberInput(scaleX, (m, v) => { m.scale.x = v; });
+            bindNumberInput(scaleY, (m, v) => { m.scale.y = v; });
+            bindNumberInput(scaleZ, (m, v) => { m.scale.z = v; });
+
+            objColor.addEventListener('input', () => {
+                selectedMeshes.forEach((m) => { m.material.color.set(objColor.value); });
+            });
+
+            // Viewport pointer controls (orbit + tap-to-select)
+            canvasEl.addEventListener('pointerdown', (e) => {
+                if (isGizmoDragging) return;
+                isDragging = true;
+                pointerMoved = false;
+                prevX = e.clientX;
+                prevY = e.clientY;
+                canvasEl.setPointerCapture(e.pointerId);
+            });
+
+            canvasEl.addEventListener('pointermove', (e) => {
+                if (!isDragging || isGizmoDragging) return;
+                const dx = e.clientX - prevX;
+                const dy = e.clientY - prevY;
+                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                    pointerMoved = true;
+                }
+                prevX = e.clientX;
+                prevY = e.clientY;
+                camTheta -= dx * 0.008;
+                camPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camPhi - dy * 0.008));
+                updateCameraPosition();
+            });
+
+            canvasEl.addEventListener('pointerup', (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+                if (isGizmoDragging) return;
+                if (!pointerMoved && (currentTool === 'selection' || currentTool === 'multi')) {
+                    const rect = canvasEl.getBoundingClientRect();
+                    pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                    pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                    raycaster.setFromCamera(pointerNDC, camera);
+                    const hits = raycaster.intersectObjects(spawnedMeshes, false);
+                    toggleOrSelectMesh(hits.length > 0 ? hits[0].object : null);
+                }
+            });
+
+            canvasEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camRadius = Math.max(2, Math.min(40, camRadius + e.deltaY * 0.01));
+                updateCameraPosition();
+            }, { passive: false });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initScene();
+            bindUI();
+            animate();
+        };
+    </script>
+</body>
+</html>
